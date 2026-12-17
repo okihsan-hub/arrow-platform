@@ -392,8 +392,8 @@ def _guard_public_license_request(request: Request, *, license_key: str, device_
     """Rate limit + istek imzası. Hata nedeni döner (None = devam)."""
     ip = rs.client_ip(request)
     if rs.license_not_found_by_ip.is_limited(ip):
-        rs.raise_too_many_requests(rs.license_not_found_by_ip.window)
-    rs.license_by_key.check_and_hit(license_key.strip().upper() or None)
+        rs.raise_too_many_requests(rs.license_not_found_by_ip.window, status_code=rs.LICENSE_LIMIT_STATUS)
+    rs.license_by_key.check_and_hit(license_key.strip().upper() or None, status_code=rs.LICENSE_LIMIT_STATUS)
     return rs.verify_request_signature(request, license_key=license_key, device_id=device_id)
 
 

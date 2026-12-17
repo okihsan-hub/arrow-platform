@@ -102,11 +102,11 @@ class SlidingWindowLimiter:
                 for k in [k for k, q in self._hits.items() if not q][:25_000]:
                     self._hits.pop(k, None)
 
-    def check_and_hit(self, key: str | None) -> None:
-        """Limit aşıldıysa 429, değilse sayacı artır."""
+    def check_and_hit(self, key: str | None, *, status_code: int = 429) -> None:
+        """Limit aşıldıysa hata (varsayılan 429), değilse sayacı artır."""
         if self.is_limited(key):
             logger.warning("[RATE LIMIT] %s key=%s", self.name, key)
-            raise_too_many_requests(self.window)
+            raise_too_many_requests(self.window, status_code=status_code)
         self.hit(key)
 
     def reset(self) -> None:
@@ -114,9 +114,15 @@ class SlidingWindowLimiter:
             self._hits.clear()
 
 
-def raise_too_many_requests(retry_after: int) -> None:
+# Lisans activate/validate için 503: Arrow Restaurant istemcisi 4xx'i "lisans geçersiz" sayıp
+# lisansı inactive kaydediyor (restoran kilitlenir); 5xx'i "sunucuya ulaşılamadı" sayıp çevrimdışı
+# toleransla çalışmaya devam ediyor. Bu yüzden bu uçlarda limit cevabı ASLA 4xx olmamalı.
+LICENSE_LIMIT_STATUS = status.HTTP_503_SERVICE_UNAVAILABLE
+
+
+def raise_too_many_requests(retry_after: int, *, status_code: int = status.HTTP_429_TOO_MANY_REQUESTS) -> None:
     raise HTTPException(
-        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        status_code=status_code,
         detail="Çok fazla istek. Lütfen biraz sonra tekrar deneyin.",
         headers={"Retry-After": str(retry_after)},
     )

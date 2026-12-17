@@ -41,7 +41,7 @@ JWT_SECRET_KEY=<en az 32 karakter rastgele>            # DEĞİŞTİRİRSENİZ a
 CORS_ORIGINS=https://admin.arrowbilisim.com
 POSTGRES_PASSWORD=<güçlü şifre>                        # mevcut DB'de şifre ayrıca ALTER USER ile değişmeli
 LICENSE_RESPONSE_SIGNING_KEY=<python -m app.gen_signing_key çıktısı>
-LICENSE_REQUIRE_SIGNATURE=false                        # tüm restoranlar yeni sürüme geçince true
+LICENSE_REQUIRE_SIGNATURE=false                        # ⚠ true yapılırsa imza GÖNDERMEYEN eski sürümler "lisans geçersiz" alıp KİLİTLENİR — tüm restoranlar güncellenmeden açmayın
 API_BIND=127.0.0.1                                     # nginx aynı sunucudaysa
 ```
 ⚠ `APP_ENV=production` iken `LICENSE_HMAC_SECRET` 32 karakterden kısaysa API **açılmaz** — önce secret'ı yazın.

@@ -175,7 +175,8 @@ def test_license_key_guessing_is_limited(client: TestClient):
         res = client.post("/api/public/licenses/validate", json={"license_key": f"FAKE-{i}", "device_id": "D"})
         assert res.status_code == 200
     res = client.post("/api/public/licenses/validate", json={"license_key": "FAKE-X", "device_id": "D"})
-    assert res.status_code == 429
+    # 503: Arrow Restaurant 4xx'i "lisans geçersiz" sayıp kilitliyor, 5xx'i çevrimdışı tolerans sayıyor
+    assert res.status_code == 503
 
 
 def test_proxy_ip_does_not_block_everyone(monkeypatch: pytest.MonkeyPatch):
@@ -204,8 +205,18 @@ def test_trusted_proxy_uses_real_ip(monkeypatch: pytest.MonkeyPatch):
         other = client.post(
             "/api/public/licenses/validate", json={"license_key": "FAKE-Z", "device_id": "D"}, headers={"X-Real-IP": "203.0.113.6"}
         )
-        assert blocked.status_code == 429
+        assert blocked.status_code == 503
         assert other.status_code == 200
     finally:
         monkeypatch.delenv("TRUST_PROXY_HEADERS")
         clear_settings_cache()
+
+
+def test_per_key_limit_never_returns_4xx(client: TestClient):
+    key = _new_license(client)
+    client.post("/api/public/licenses/activate", json={"license_key": key, "device_id": "PC-1", "device_name": "K"})
+    codes = {
+        client.post("/api/public/licenses/validate", json={"license_key": key, "device_id": "PC-1"}).status_code
+        for _ in range(70)
+    }
+    assert codes <= {200, 503}
