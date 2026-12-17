@@ -18,6 +18,7 @@ get_settings.cache_clear()
 def setup_db():
     Path = __import__("pathlib").Path
     db_file = Path(__file__).resolve().parent.parent / "data" / "test_platform.db"
+    engine.dispose()  # açık bağlantı kalırsa SQLite dosyası salt-okunur olur
     if db_file.exists():
         db_file.unlink()
     Base.metadata.drop_all(bind=engine)

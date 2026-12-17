@@ -24,6 +24,7 @@ def setup_db():
     data_dir = Path(__file__).resolve().parent.parent / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
     db_file = data_dir / "test_platform.db"
+    engine.dispose()  # açık bağlantı kalırsa SQLite dosyası salt-okunur olur
     if db_file.exists():
         db_file.unlink()
     Base.metadata.drop_all(bind=engine)

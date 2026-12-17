@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
@@ -40,6 +40,7 @@ from app.schemas import (
     LicenseValidateResponse,
     MessageOut,
 )
+from app import request_security as rs
 from app.security import get_current_admin
 
 customer_router = APIRouter(prefix="/customers", tags=["customers"])
@@ -387,11 +388,49 @@ def reset_devices(
 # --- Public API ---
 
 
+def _guard_public_license_request(request: Request, *, license_key: str, device_id: str) -> str | None:
+    """Rate limit + istek imzası. Hata nedeni döner (None = devam)."""
+    ip = rs.client_ip(request)
+    if rs.license_not_found_by_ip.is_limited(ip):
+        rs.raise_too_many_requests(rs.license_not_found_by_ip.window)
+    rs.license_by_key.check_and_hit(license_key.strip().upper() or None)
+    return rs.verify_request_signature(request, license_key=license_key, device_id=device_id)
+
+
+def _finalize_public_response(
+    request: Request, resp: LicenseValidateResponse, *, device_id: str
+) -> LicenseValidateResponse:
+    if not resp.ok and resp.message == "License not found":
+        rs.license_not_found_by_ip.hit(rs.client_ip(request))
+    payload = resp.model_dump(mode="json", exclude={"signed_payload", "signature", "signature_alg"})
+    payload["device_id"] = device_id
+    extra = rs.sign_response_fields(payload, request)
+    return resp.model_copy(update=extra) if extra else resp
+
+
+_SIGNATURE_MESSAGES = {
+    "signature_required": "Request signature required",
+    "invalid_signature": "Invalid request signature",
+    "timestamp_out_of_range": "Request timestamp out of range (check device clock)",
+    "replayed_nonce": "Request nonce already used",
+}
+
+
 @public_router.post("/activate", response_model=LicenseValidateResponse)
 def activate_license(
     body: DeviceActivateRequest,
+    request: Request,
     db: Annotated[Session, Depends(get_db)],
 ) -> LicenseValidateResponse:
+    device_id = body.device_id.strip()
+    reason = _guard_public_license_request(request, license_key=body.license_key, device_id=body.device_id)
+    if reason:
+        return LicenseValidateResponse(ok=False, message=_SIGNATURE_MESSAGES[reason])
+    resp = _activate_license_impl(body, db)
+    return _finalize_public_response(request, resp, device_id=device_id)
+
+
+def _activate_license_impl(body: DeviceActivateRequest, db: Session) -> LicenseValidateResponse:
     lic = _get_license_by_key(db, body.license_key)
     if lic is None:
         return LicenseValidateResponse(ok=False, message="License not found")
@@ -455,8 +494,18 @@ def activate_license(
 @public_router.post("/validate", response_model=LicenseValidateResponse)
 def validate_license(
     body: DeviceValidateRequest,
+    request: Request,
     db: Annotated[Session, Depends(get_db)],
 ) -> LicenseValidateResponse:
+    device_id = body.device_id.strip()
+    reason = _guard_public_license_request(request, license_key=body.license_key, device_id=body.device_id)
+    if reason:
+        return LicenseValidateResponse(ok=False, message=_SIGNATURE_MESSAGES[reason])
+    resp = _validate_license_impl(body, db)
+    return _finalize_public_response(request, resp, device_id=device_id)
+
+
+def _validate_license_impl(body: DeviceValidateRequest, db: Session) -> LicenseValidateResponse:
     lic = _get_license_by_key(db, body.license_key)
     if lic is None:
         return LicenseValidateResponse(ok=False, message="License not found")

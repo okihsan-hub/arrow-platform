@@ -185,6 +185,10 @@ class LicenseValidateResponse(BaseModel):
     active_devices: int | None = None
     features: dict[str, Any] | list[Any] | None = None
     message: str
+    # Cevap imzası (LICENSE_RESPONSE_SIGNING_KEY ayarlıysa dolar; eski istemciler yok sayar)
+    signed_payload: str | None = None
+    signature: str | None = None
+    signature_alg: str | None = None
 
 
 # --- License renew requests (admin) ---

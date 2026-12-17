@@ -60,3 +60,40 @@ def client():
 
     clear_settings_cache()
     return TestClient(create_app())
+
+
+@pytest.fixture(scope="module", autouse=True)
+def ensure_tables():
+    """Bazı test modülleri teardown'da tabloları siliyor; her modül tablolarla başlasın."""
+    from sqlalchemy import select
+
+    from app.database import SessionLocal, init_db
+    from app.models import AdminRole, AdminUser
+    from app.security import hash_password
+
+    init_db()
+    db = SessionLocal()
+    try:
+        if db.scalar(select(AdminUser).where(AdminUser.email == "test-admin@arrowbilisim.com")) is None:
+            db.add(
+                AdminUser(
+                    email="test-admin@arrowbilisim.com",
+                    password_hash=hash_password("TestAdmin123!"),
+                    full_name="Test Admin",
+                    role=AdminRole.super_admin,
+                    is_active=True,
+                )
+            )
+            db.commit()
+    finally:
+        db.close()
+    yield
+
+
+@pytest.fixture(autouse=True)
+def reset_request_security_state():
+    from app.request_security import reset_nonces, reset_rate_limits
+
+    reset_rate_limits()
+    reset_nonces()
+    yield

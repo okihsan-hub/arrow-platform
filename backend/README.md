@@ -156,3 +156,20 @@ backend/
   requirements.txt
   .env.example
 ```
+
+## Güvenlik: rate limit, istek imzası, cevap imzası
+
+Tamamı **geriye dönük uyumlu**; eski Arrow Restaurant sürümleri değişiklik olmadan çalışır.
+
+| Özellik | Varsayılan | Not |
+|---|---|---|
+| Rate limit | açık | Login: e-posta başına 15 dk'da 10 hatalı deneme; lisans anahtarı başına dakikada 60 istek; IP başına 10 dk'da 30 "lisans bulunamadı"; talep formları IP başına saatte 20 |
+| İstek imzası (HMAC) | opsiyonel | `X-Timestamp`, `X-Nonce`, `X-Signature` gönderilirse doğrulanır. `LICENSE_REQUIRE_SIGNATURE=true` ile zorunlu olur |
+| Cevap imzası (Ed25519) | anahtar verilirse | `python -m app.gen_signing_key` → özel anahtar `.env`'e, açık anahtar istemciye |
+
+**nginx arkasında:** `proxy_set_header X-Real-IP $remote_addr;` ekleyin ve `TRUST_PROXY_HEADERS=true` yapın. Aksi halde IP bazlı limitler (herkes tek IP göründüğü için) bilinçli olarak devre dışı kalır.
+
+**İstemci tarafında cevap doğrulama:**
+1. `signature` (base64) değerini `signed_payload` (base64) baytları üzerinde gömülü açık anahtarla doğrula.
+2. Kararı `signed_payload` JSON'undan al (`ok`, `license_key`, `device_id`, `expires_at`).
+3. `nonce` alanı gönderdiğin `X-Nonce` ile, `server_time` cihaz saatiyle tutarlı olmalı.

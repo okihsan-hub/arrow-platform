@@ -42,5 +42,18 @@ def assert_license_hmac_secret_for_environment(settings: Settings) -> None:
     logger.warning("[STARTUP SECURITY] Bilinmeyen APP_ENV=%s — HMAC kontrolü atlandı", env)
 
 
+def warn_missing_hardening(settings: Settings) -> None:
+    env = (settings.app_env or "").strip().lower()
+    if env not in {"production", "prod"}:
+        return
+    if not (settings.license_response_signing_key or "").strip():
+        logger.warning("[STARTUP SECURITY] LICENSE_RESPONSE_SIGNING_KEY yok — lisans cevapları imzasız")
+    if settings.cors_origins.strip() == "*":
+        logger.warning("[STARTUP SECURITY] CORS_ORIGINS='*' — production'da alan adlarıyla sınırlayın")
+    if settings.jwt_secret_key.startswith(("change-me", "dev-change-me")) or len(settings.jwt_secret_key) < 32:
+        logger.warning("[STARTUP SECURITY] JWT_SECRET_KEY zayıf/varsayılan")
+
+
 def run_startup_security_checks(settings: Settings) -> None:
     assert_license_hmac_secret_for_environment(settings)
+    warn_missing_hardening(settings)

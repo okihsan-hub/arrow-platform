@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 
+from app import request_security as rs
 from app.database import get_db
 from app.models import AdminUser, LicenseRequest, LicenseRequestStatus
 from app.schemas import (
@@ -53,8 +54,11 @@ def _to_out(req: LicenseRequest) -> LicenseRequestOut:
 @public_router.post("", response_model=LicenseRequestPublicResponse, status_code=status.HTTP_201_CREATED)
 def create_license_request(
     body: LicenseRequestCreate,
+    request: Request,
     db: Annotated[Session, Depends(get_db)],
 ) -> LicenseRequestPublicResponse:
+    rs.public_request_by_ip.check_and_hit(rs.client_ip(request))
+    rs.public_request_by_machine.check_and_hit(body.machine_code.strip() or None)
     try:
         req = request_service.create_license_request(db, body.model_dump(mode="json"))
     except ValueError as exc:

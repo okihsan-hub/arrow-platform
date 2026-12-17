@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
+from app import request_security as rs
 from app.database import get_db
 from app.models import LicenseRenewRequestStatus
 from app.schemas import LicenseRenewRequestCreate, LicenseRenewRequestPublicResponse
@@ -16,8 +17,10 @@ public_router = APIRouter(prefix="/public/license-renew-requests", tags=["public
 @public_router.post("", response_model=LicenseRenewRequestPublicResponse, status_code=status.HTTP_201_CREATED)
 def create_public_renew_request(
     body: LicenseRenewRequestCreate,
+    request: Request,
     db: Annotated[Session, Depends(get_db)],
 ) -> LicenseRenewRequestPublicResponse:
+    rs.public_request_by_ip.check_and_hit(rs.client_ip(request))
     try:
         row, created = renew_service.create_renew_request_public(db, body.model_dump(mode="json"))
     except ValueError as exc:

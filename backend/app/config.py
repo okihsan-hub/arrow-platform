@@ -56,6 +56,20 @@ class Settings(BaseSettings):
         alias="LICENSE_HMAC_SECRET",
     )
 
+    # İstek imzası (HMAC) zorunlu mu? Tüm istemciler imzalı sürüme geçene kadar false kalmalı:
+    # false iken imzasız istekler eskisi gibi kabul edilir, imzalı gelenler doğrulanır.
+    license_require_signature: bool = Field(default=False, alias="LICENSE_REQUIRE_SIGNATURE")
+    license_signature_max_skew_seconds: int = Field(default=300, alias="LICENSE_SIGNATURE_MAX_SKEW_SECONDS")
+
+    # Sunucu cevap imzası (Ed25519) — base64 32 bayt özel anahtar. Boşsa cevaplar imzasız döner.
+    # Üretmek için: python -m app.gen_signing_key
+    license_response_signing_key: str | None = Field(default=None, alias="LICENSE_RESPONSE_SIGNING_KEY")
+
+    # Rate limit
+    rate_limit_enabled: bool = Field(default=True, alias="RATE_LIMIT_ENABLED")
+    # nginx vb. arkasındaysa true yapın (X-Real-IP / X-Forwarded-For son değeri kullanılır)
+    trust_proxy_headers: bool = Field(default=False, alias="TRUST_PROXY_HEADERS")
+
 
 @lru_cache
 def get_settings() -> Settings:
