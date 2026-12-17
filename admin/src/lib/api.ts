@@ -1,7 +1,11 @@
 import { clearToken, getToken } from "./auth";
 
+// Canlıdaki derleme ile aynı: production'da varsayılan license.arrowbilisim.com
 export const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") || "http://127.0.0.1:9000/api";
+  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ||
+  (process.env.NODE_ENV === "production"
+    ? "https://license.arrowbilisim.com/api"
+    : "http://127.0.0.1:9000/api");
 
 export class ApiError extends Error {
   status: number;

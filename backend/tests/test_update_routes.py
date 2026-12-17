@@ -150,3 +150,38 @@ def test_published_release_visible_on_public_endpoint(client):
     assert body["latest_version"] == "2.0.0"
     assert body["download_url"] == "https://cdn.example.com/2.0.0.exe"
     assert body["sha256"] == "a" * 64
+
+
+def _check(client, version: str) -> dict:
+    r = client.get("/api/public/updates/check", params={"app": "arrow-restaurant", "version": version})
+    assert r.status_code == 200
+    return r.json()
+
+
+def test_newer_client_is_not_offered_downgrade(client, seed_arrow_restaurant_stable):
+    assert _check(client, "1.0.2")["update_available"] is False
+    assert _check(client, "1.1")["update_available"] is False
+
+
+def test_numeric_not_string_comparison(client, seed_arrow_restaurant_stable):
+    # "1.0.10" > "1.0.1" sayısal olarak; "v" öneki ve sondaki .0 sorun olmamalı
+    assert _check(client, "1.0.10")["update_available"] is False
+    assert _check(client, "v1.0.1")["update_available"] is False
+    assert _check(client, "1.0.1.0")["update_available"] is False
+    assert _check(client, "0.9.9")["update_available"] is True
+
+
+def test_below_min_supported_forces_update(client):
+    _clear_releases()
+    _add_release(
+        app_name="arrow-restaurant", version="2.0.0", channel="stable", min_supported_version="1.5.0",
+        force_update=False, download_url="", sha256="", release_notes="", is_active=True,
+        release_status=ReleaseStatus.published,
+    )
+    try:
+        assert _check(client, "1.4.9")["force_update"] is True
+        body = _check(client, "1.5.0")
+        assert body["update_available"] is True and body["force_update"] is False
+        assert _check(client, "2.0.0")["force_update"] is False
+    finally:
+        _clear_releases()

@@ -8,7 +8,9 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-arrow}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-arrow}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      # Varsayılan sadece sunucunun kendisinden erişim (internete açık değil).
+      # Dışarıdan bağlanmanız gerekiyorsa .env içinde POSTGRES_BIND=0.0.0.0 yapın.
+      - "${POSTGRES_BIND:-127.0.0.1}:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - arrow_license_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -32,8 +34,20 @@ services:
       CORS_ORIGINS: ${CORS_ORIGINS:-*}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      # Varsayılanlar eski davranışı korur; production değerleri .env içinde verilmeli (docs/DEPLOY.md)
+      APP_ENV: ${APP_ENV:-development}
+      LICENSE_HMAC_SECRET: ${LICENSE_HMAC_SECRET:-change-me-insecure-default-hmac-secret}
+      LICENSE_REQUIRE_SIGNATURE: ${LICENSE_REQUIRE_SIGNATURE:-false}
+      LICENSE_RESPONSE_SIGNING_KEY: ${LICENSE_RESPONSE_SIGNING_KEY:-}
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
+      TRUST_PROXY_HEADERS: ${TRUST_PROXY_HEADERS:-false}
+      UPDATES_PUBLIC_BASE_URL: ${UPDATES_PUBLIC_BASE_URL:-https://updates.arrowbilisim.com}
     ports:
-      - "${API_PORT:-9000}:9000"
+      # nginx aynı sunucudaysa .env içinde API_BIND=127.0.0.1 yapın (9000 portu internete kapanır)
+      - "${API_BIND:-0.0.0.0}:${API_PORT:-9000}:9000"
+    volumes:
+      # Yüklenen güncelleme paketleri yeniden build'de silinmesin
+      - arrow_update_packages:/app/storage/updates
     command: >
       sh -c "alembic upgrade head &&
              python -m app.seed_admin || true &&
@@ -41,3 +55,4 @@ services:
 
 volumes:
   arrow_license_pgdata:
+  arrow_update_packages:

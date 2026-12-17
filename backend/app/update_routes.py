@@ -184,6 +184,20 @@ def _apply_update_fields(release: UpdateRelease, body: UpdateReleaseUpdate) -> N
 # --- Public ---
 
 
+def _version_key(value: str) -> tuple[int, ...] | None:
+    """'1.0.2', 'v1.0.10', '1.2.0-beta' → (1,0,2) ... Okunamazsa None."""
+    raw = (value or "").strip().lstrip("vV").split("-", 1)[0].split("+", 1)[0]
+    if not raw:
+        return None
+    parts = raw.split(".")
+    if not all(p.isdigit() for p in parts):
+        return None
+    nums = [int(p) for p in parts]
+    while len(nums) > 1 and nums[-1] == 0:
+        nums.pop()
+    return tuple(nums)
+
+
 @_public_updates.get("/check")
 def check_for_updates(
     db: DbSession,
@@ -196,7 +210,15 @@ def check_for_updates(
         raise HTTPException(status_code=404, detail="Update metadata not found")
 
     latest_version = str(release.version)
-    update_available = version != latest_version
+    current_key = _version_key(version)
+    latest_key = _version_key(latest_version)
+    if current_key is None or latest_key is None:
+        update_available = version.strip() != latest_version.strip()  # okunamayan sürüm: eski davranış
+    else:
+        update_available = current_key < latest_key
+    min_key = _version_key(release.min_supported_version or "")
+    below_min = bool(current_key and min_key and current_key < min_key)
+    force_update = update_available and (bool(release.force_update) or below_min)
 
     return {
         "app": release.app_name,
@@ -204,7 +226,7 @@ def check_for_updates(
         "latest_version": latest_version,
         "min_supported_version": release.min_supported_version,
         "update_available": update_available,
-        "force_update": bool(release.force_update),
+        "force_update": force_update,
         "channel": channel,
         "download_url": release.download_url or "",
         "sha256": release.sha256 or "",
